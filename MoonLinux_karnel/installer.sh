@@ -2,7 +2,7 @@
 
 # ==========================================================
 # Moon Linux 1.0 (Eclipse) — Lightweight Cybersecurity ISO Builder
-# Base: Debian Bookworm | Custom Kernel Tuning | Smooth Windows-Style UI
+# Base: Debian Bookworm | Custom Kernel Tuning | MoonLinux Repo Assets
 # ==========================================================
 
 set -e
@@ -17,7 +17,12 @@ DEBIAN_RELEASE="bookworm"
 ARCH="amd64"
 KERNEL_FLAVOUR="amd64"
 BUILD_DIR="$HOME/moon_linux_build"
-WALLPAPER_URL="https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1920&q=80"
+
+REPO_RAW_BASE="https://raw.githubusercontent.com/kalilinux175/MoonLinux/main/MoonLinux_karnel"
+WALLPAPER_URL="${REPO_RAW_BASE}/images/wallpaper/default.png"
+SPLASH_URL="${REPO_RAW_BASE}/images/splash/default.png"
+GUI_INSTALLER_URL="${REPO_RAW_BASE}/GUI/MoonLinux_KDE_Taskbar/install.sh"
+COLORS_URL="${REPO_RAW_BASE}/GUI/MoonLinux_KDE_Taskbar/colors/MoonLinux.colors"
 
 if [ "$EUID" -ne 0 ]; then
   echo "[!] Please run as root: sudo ./build_moon_linux.sh"
@@ -26,7 +31,7 @@ fi
 
 echo "[*] Installing live-build, kernel headers, and bootloader dependencies..."
 apt-get update
-apt-get install -y live-build debootstrap xorriso isolinux syslinux-efi grub-efi-amd64-bin curl
+apt-get install -y live-build debootstrap xorriso isolinux syslinux-efi grub-efi-amd64-bin curl file
 
 echo "[*] Setting up $DISTRO_NAME $DISTRO_VERSION ($DISTRO_CODENAME) workspace at $BUILD_DIR..."
 mkdir -p "$BUILD_DIR"
@@ -50,8 +55,8 @@ lb config \
   --iso-volume "$ISO_SLUG" \
   --apt-recommends false
 
-echo "[*] Customizing isolinux & GRUB bootloader menus..."
-mkdir -p config/bootloaders/isolinux config/bootloaders/grub-pc
+echo "[*] Customizing isolinux bootloader menu..."
+mkdir -p config/bootloaders/isolinux
 if [ -d /usr/share/live/build/bootloaders/isolinux ]; then
   cp -r /usr/share/live/build/bootloaders/isolinux/* config/bootloaders/isolinux/
 fi
@@ -76,10 +81,9 @@ label moonlinux-failsafe
   append initrd=/live/initrd.img boot=live components hostname=$HOSTNAME username=moon timezone=$TIMEZONE noapic nolapic
 EOF
 
-# Directory for dropping custom compiled .deb kernels before build
 mkdir -p config/packages.chroot
 
-echo "[*] Defining minimal package list (Smooth Compositor + Windows-style UI + Wi-Fi + Fetch Tools)..."
+echo "[*] Defining minimal package list..."
 mkdir -p config/package-lists
 
 cat << 'EOF' > config/package-lists/moon-minimal.list.chroot
@@ -104,6 +108,7 @@ pciutils
 usbutils
 kmod
 build-essential
+file
 
 # System Fetch Tools
 neofetch
@@ -135,83 +140,18 @@ papirus-icon-theme
 fonts-noto
 EOF
 
-echo "[*] Creating chroot hooks for accounts, OS branding, kernel tuning, and online image pre-download..."
-mkdir -p config/hooks/live
-
-cat << 'EOF' > config/hooks/live/01-moon-accounts.hook.chroot
-#!/bin/bash
-set -e
-
-echo "root:moon" | chpasswd
-
-if id "moon" &>/dev/null; then
-  echo "moon:live" | chpasswd
-  usermod -aG sudo,netdev,adm,video,audio moon || true
-fi
-
-mkdir -p /root/.config/openbox /root/.config/tint2 /root/.config/picom /root/.config/fastfetch /root/Desktop
-cp -r /etc/skel/.config/* /root/.config/ 2>/dev/null || true
-cp -r /etc/skel/Desktop/* /root/Desktop/ 2>/dev/null || true
-
-# Apply custom kernel sysctl settings
-sysctl --system || true
-
-systemctl enable NetworkManager || true
-systemctl enable systemd-timesyncd || true
-systemctl enable lightdm || true
-EOF
-chmod +x config/hooks/live/01-moon-accounts.hook.chroot
-
-cat << EOF > config/hooks/live/02-moon-online-assets.hook.chroot
-#!/bin/bash
-set -e
-
-mkdir -p /root/MoonLinux/boot4 /usr/share/backgrounds
-TARGET_IMG="/root/MoonLinux/boot4/wallpaper.jpg"
-SYS_IMG="/usr/share/backgrounds/moon-wallpaper.jpg"
-
-echo "[*] Pre-downloading online wallpaper image..."
-if curl -fsSL --max-time 25 "${WALLPAPER_URL}" -o "\${TARGET_IMG}" && [ -s "\${TARGET_IMG}" ]; then
-  cp "\${TARGET_IMG}" "\${SYS_IMG}"
-  echo "[+] Downloaded online image to \${TARGET_IMG}"
-else
-  echo "[!] Online image download skipped/failed; creating fallback image."
-  python3 - << 'PYEOF'
-import struct, zlib
-
-w, h = 1280, 720
-raw = bytearray()
-for y in range(h):
-    raw.append(0)
-    r = 11
-    g = min(255, 18 + (y * 35 // h))
-    b = min(255, 32 + (y * 75 // h))
-    for _ in range(w):
-        raw.extend((r, g, b))
-
-def chunk(tag, data):
-    return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
-
-png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b"")
-with open("/usr/share/backgrounds/moon-wallpaper.png", "wb") as f:
-    f.write(png)
-PYEOF
-  cp /usr/share/backgrounds/moon-wallpaper.png /root/MoonLinux/boot4/loader_fallback.png
-fi
-EOF
-chmod +x config/hooks/live/02-moon-online-assets.hook.chroot
-
-echo "[*] Creating Moon Linux directory structure, Custom Kernel Tuning, Smooth UI, and /root/MoonLinux..."
+echo "[*] Creating Moon Linux directory structure and /root/MoonLinux..."
 CHROOT="config/includes.chroot"
 
 mkdir -p "$CHROOT/root/MoonLinux/boot4"
 mkdir -p "$CHROOT/root/MoonLinux/data"
 mkdir -p "$CHROOT/root/MoonLinux/tools"
-mkdir -p "$CHROOT/root/MoonLinux/ui"
+mkdir -p "$CHROOT/root/MoonLinux/ui/kde_taskbar"
 mkdir -p "$CHROOT/root/MoonLinux/logs"
 mkdir -p "$CHROOT/root/MoonLinux/kernel"
 mkdir -p "$CHROOT/usr/local/bin"
 mkdir -p "$CHROOT/usr/share/applications"
+mkdir -p "$CHROOT/usr/share/backgrounds"
 mkdir -p "$CHROOT/usr/share/themes/MoonDark/openbox-3"
 mkdir -p "$CHROOT/etc/skel/.config/openbox"
 mkdir -p "$CHROOT/etc/skel/.config/tint2"
@@ -267,7 +207,6 @@ cat << EOF > "$CHROOT/etc/motd"
 
 EOF
 
-# Custom Fastfetch Configuration so OS Name & Version appear cleanly
 cat << 'EOF' > "$CHROOT/etc/skel/.config/fastfetch/config.jsonc"
 {
   "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
@@ -292,7 +231,6 @@ EOF
 # Custom Kernel Tuning & Kernel Control Utility
 # ==========================================================
 cat << 'EOF' > "$CHROOT/etc/sysctl.d/99-moon-kernel.conf"
-# Moon Linux 1.0 Custom Kernel Parameters
 kernel.sysrq = 1
 kernel.kptr_restrict = 1
 kernel.dmesg_restrict = 0
@@ -326,13 +264,11 @@ cat << 'EOF' > "$CHROOT/etc/skel/.config/picom/picom.conf"
 backend = "xrender";
 vsync = true;
 
-# Smooth window fade animations
 fading = true;
 fade-in-step = 0.06;
 fade-out-step = 0.06;
 fade-delta = 8;
 
-# Subtle shadows & rounded corners
 shadow = true;
 shadow-radius = 12;
 shadow-opacity = 0.45;
@@ -346,7 +282,6 @@ rounded-corners-exclude = [
 ];
 EOF
 
-# GTK3 Dark Theme settings for smooth Windows-like dialogs
 cat << 'EOF' > "$CHROOT/etc/skel/.config/gtk-3.0/settings.ini"
 [Settings]
 gtk-theme-name=Arc-Dark
@@ -355,7 +290,6 @@ gtk-font-name=Noto Sans 10
 gtk-application-prefer-dark-theme=1
 EOF
 
-# Custom MoonDark Openbox Window Border Theme
 cat << 'EOF' > "$CHROOT/usr/share/themes/MoonDark/openbox-3/themerc"
 window.active.title.bg: flat solid
 window.active.title.bg.color: #162033
@@ -379,7 +313,6 @@ padding.height: 5
 window.label.text.justify: Left
 EOF
 
-# Openbox rc.xml configured for MoonDark theme & smooth Windows-style shortcuts
 cat << 'EOF' > "$CHROOT/etc/skel/.config/openbox/rc.xml"
 <?xml version="1.0" encoding="UTF-8"?>
 <openbox_config xmlns="http://openbox.org/3.4/rc" xmlns:xi="http://www.w3.org/2001/XInclude">
@@ -430,7 +363,7 @@ default-user-image=#avatar-default
 EOF
 
 # ==========================================================
-# Windows-Style Bottom Taskbar & Start Menu (tint2 + moon-start)
+# Windows-Style Bottom Taskbar & Start Menu
 # ==========================================================
 cat << 'EOF' > "$CHROOT/etc/skel/.config/tint2/tint2rc"
 rounded = 4
@@ -495,7 +428,7 @@ ACTION=$(yad --list \
   "System & Kernel Info" "Run fastfetch, neofetch & kernel status" \
   "Firefox ESR" "Open web browser" \
   "Terminal" "Open bash terminal window" \
-  "Boot4 Video Loader" "Play default MP4 loader animation" \
+  "Boot4 Splash Loader" "Run /root/MoonLinux/boot4 splash asset" \
   "Lock / Power" "Lock screen, reboot, or shut down" \
   2>/dev/null | cut -d'|' -f1)
 
@@ -505,7 +438,7 @@ case "$ACTION" in
   "System & Kernel Info") lxterminal --title="Moon Linux 1.0 — System Info" -e "bash -c 'fastfetch 2>/dev/null || neofetch; echo \"\"; moon-kernel; echo \"\"; read -rp \"Press Enter...\"'" & ;;
   "Firefox ESR") firefox-esr & ;;
   "Terminal") lxterminal & ;;
-  "Boot4 Video Loader") moon-boot4 & ;;
+  "Boot4 Splash Loader") moon-boot4 & ;;
   "Lock / Power") moon-app --sysmenu & ;;
 esac
 EOF
@@ -606,20 +539,28 @@ EOF
 chmod +x "$CHROOT/usr/local/bin/moon-wifi"
 
 # ==========================================================
-# Boot4 MP4 Loader Setup (/root/MoonLinux/boot4)
+# Boot4 Splash Loader (/root/MoonLinux/boot4)
+# Static Image (png/jpg): no animation
+# Video or GIF (mp4/gif/webm): loops during boot until ready
 # ==========================================================
 cat << 'EOF' > "$CHROOT/root/MoonLinux/boot4/loader.conf"
-LOADER_VIDEO="/root/MoonLinux/boot4/default_loader.mp4"
-LOOP_VIDEO="no"
+# Moon Linux Boot4 Splash Configuration
+# SPLASH_ASSET defaults to /root/MoonLinux/boot4/default.png
+# (can point to a .png, .jpg, .jpeg, .gif, or .mp4 file)
+SPLASH_ASSET="/root/MoonLinux/boot4/default.png"
+SPLASH_HOLD_SECONDS="3"
+SPLASH_MAX_SECONDS="25"
 MUTE_AUDIO="no"
 EOF
 
 cat << 'EOF' > "$CHROOT/root/MoonLinux/boot4/README.txt"
-Place your loader .mp4 video here:
-  /root/MoonLinux/boot4/default_loader.mp4
+Wallpaper:
+  /root/MoonLinux/boot4/wallpaper.png (downloaded from images/wallpaper/default.png)
 
-Pre-downloaded image at build time (if online):
-  /root/MoonLinux/boot4/wallpaper.jpg
+Splash Asset:
+  /root/MoonLinux/boot4/default.png (downloaded from images/splash/default.png, or replaced with .mp4/.gif/.jpg)
+  - Static images (png/jpg/jpeg): shown without animation for SPLASH_HOLD_SECONDS.
+  - Videos and GIFs (mp4/gif/webm/mkv): looped continuously until system/console startup finishes or SPLASH_MAX_SECONDS expires.
 EOF
 
 cat << 'EOF' > "$CHROOT/root/MoonLinux/ui/boot4_player.sh"
@@ -627,10 +568,12 @@ cat << 'EOF' > "$CHROOT/root/MoonLinux/ui/boot4_player.sh"
 
 BOOT4_DIR="/root/MoonLinux/boot4"
 CONF_FILE="$BOOT4_DIR/loader.conf"
-DEFAULT_MP4="$BOOT4_DIR/default_loader.mp4"
+DEFAULT_SPLASH="$BOOT4_DIR/default.png"
+BOOT_DONE_FLAG="/run/moonlinux-boot-ready"
 
-LOADER_VIDEO="$DEFAULT_MP4"
-LOOP_VIDEO="no"
+SPLASH_ASSET="$DEFAULT_SPLASH"
+SPLASH_HOLD_SECONDS="3"
+SPLASH_MAX_SECONDS="25"
 MUTE_AUDIO="no"
 
 if [ -f "$CONF_FILE" ]; then
@@ -638,37 +581,80 @@ if [ -f "$CONF_FILE" ]; then
   source "$CONF_FILE"
 fi
 
-TARGET_VIDEO=""
-if [ -n "$LOADER_VIDEO" ] && [ -f "$LOADER_VIDEO" ]; then
-  TARGET_VIDEO="$LOADER_VIDEO"
-elif [ -f "$DEFAULT_MP4" ]; then
-  TARGET_VIDEO="$DEFAULT_MP4"
+TARGET=""
+if [ -n "$SPLASH_ASSET" ] && [ -f "$SPLASH_ASSET" ]; then
+  TARGET="$SPLASH_ASSET"
+elif [ -f "$DEFAULT_SPLASH" ]; then
+  TARGET="$DEFAULT_SPLASH"
 else
-  TARGET_VIDEO=$(find "$BOOT4_DIR" -maxdepth 1 -type f -iname "*.mp4" | sort | head -n 1)
+  TARGET=$(find "$BOOT4_DIR" -maxdepth 1 -type f \( -iname "default.*" -o -iname "*.mp4" -o -iname "*.gif" -o -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" \) | sort | head -n 1)
 fi
 
-if [ -z "$TARGET_VIDEO" ] || [ ! -f "$TARGET_VIDEO" ]; then
+if [ -z "$TARGET" ] || [ ! -f "$TARGET" ]; then
   exit 0
 fi
 
-MPV_ARGS=(
-  --fs
-  --no-border
-  --ontop
-  --keep-open=no
-  --osd-level=0
-  --msg-level=all=no
-)
+MIME_TYPE=$(file -b --mime-type "$TARGET" 2>/dev/null || echo "")
+EXT_LOWER=$(echo "${TARGET##*.}" | tr '[:upper:]' '[:lower:]')
 
-if [ "$LOOP_VIDEO" = "yes" ]; then
-  MPV_ARGS+=(--loop-file=inf)
+is_animated_media() {
+  case "$MIME_TYPE" in
+    video/*|image/gif) return 0 ;;
+  esac
+  case "$EXT_LOWER" in
+    mp4|webm|mkv|mov|avi|gif) return 0 ;;
+  esac
+  return 1
+}
+
+is_static_image() {
+  case "$MIME_TYPE" in
+    image/png|image/jpeg|image/webp) return 0 ;;
+  esac
+  case "$EXT_LOWER" in
+    png|jpg|jpeg|webp) return 0 ;;
+  esac
+  return 1
+}
+
+if is_animated_media; then
+  MPV_ARGS=(
+    --fs
+    --no-border
+    --ontop
+    --loop-file=inf
+    --keep-open=no
+    --osd-level=0
+    --msg-level=all=no
+  )
+  if [ "$MUTE_AUDIO" = "yes" ]; then
+    MPV_ARGS+=(--mute=yes)
+  fi
+
+  mpv "${MPV_ARGS[@]}" "$TARGET" >/dev/null 2>&1 &
+  MPV_PID=$!
+
+  ELAPSED=0
+  while kill -0 "$MPV_PID" 2>/dev/null; do
+    if [ -f "$BOOT_DONE_FLAG" ] && [ "$ELAPSED" -ge 2 ]; then
+      kill "$MPV_PID" 2>/dev/null || true
+      break
+    fi
+    if [ "$ELAPSED" -ge "$SPLASH_MAX_SECONDS" ]; then
+      kill "$MPV_PID" 2>/dev/null || true
+      break
+    fi
+    sleep 1
+    ELAPSED=$((ELAPSED + 1))
+  done
+  wait "$MPV_PID" 2>/dev/null || true
+elif is_static_image; then
+  feh --fullscreen --borderless --auto-zoom "$TARGET" >/dev/null 2>&1 &
+  FEH_PID=$!
+  sleep "$SPLASH_HOLD_SECONDS"
+  kill "$FEH_PID" 2>/dev/null || true
+  wait "$FEH_PID" 2>/dev/null || true
 fi
-
-if [ "$MUTE_AUDIO" = "yes" ]; then
-  MPV_ARGS+=(--mute=yes)
-fi
-
-exec mpv "${MPV_ARGS[@]}" "$TARGET_VIDEO"
 EOF
 chmod +x "$CHROOT/root/MoonLinux/ui/boot4_player.sh"
 
@@ -691,7 +677,7 @@ cat << EOF > "$CHROOT/root/MoonLinux/data/config.json"
   "data_dir": "/root/MoonLinux/data",
   "tools_dir": "/root/MoonLinux/tools",
   "kernel_dir": "/root/MoonLinux/kernel",
-  "theme": "MoonDark-Windows"
+  "theme": "MoonLinux-KDE-Taskbar"
 }
 EOF
 
@@ -851,7 +837,7 @@ while true; do
     echo -e "  ${CYAN}[3]${NC} Custom Tools        (List & run scripts in /root/MoonLinux/tools)"
     echo -e "  ${CYAN}[4]${NC} Open Root Shell     (Drop into /root/MoonLinux bash terminal)"
     echo -e "  ${CYAN}[5]${NC} System & OS Fetch   (fastfetch / neofetch, OS version & clock)"
-    echo -e "  ${CYAN}[6]${NC} Boot4 MP4 Loader    (Play default loader video from /root/MoonLinux/boot4)"
+    echo -e "  ${CYAN}[6]${NC} Boot4 Splash Loader (Run /root/MoonLinux/boot4 splash asset)"
     echo -e "  ${CYAN}[7]${NC} Launch Firefox ESR  (Open Firefox browser window)"
     echo -e "  ${CYAN}[8]${NC} New Terminal Window (Open a separate lxterminal window)"
     echo -e "  ${YELLOW}[9]${NC} System Full Control (Wi-Fi Manager, Kernel, Services & Power)"
@@ -938,18 +924,206 @@ cp "$CHROOT/usr/share/applications/moon-linux-app.desktop" "$CHROOT/etc/skel/Des
 cp "$CHROOT/usr/share/applications/moon-firefox.desktop" "$CHROOT/etc/skel/Desktop/"
 
 cat << 'EOF' > "$CHROOT/etc/skel/.config/openbox/autostart"
+rm -f /run/moonlinux-boot-ready
+
 picom --config ~/.config/picom/picom.conf &
-if [ -f /root/MoonLinux/boot4/wallpaper.jpg ]; then
-  feh --bg-fill /root/MoonLinux/boot4/wallpaper.jpg &
+
+if [ -f /root/MoonLinux/boot4/wallpaper.png ]; then
+  feh --bg-fill /root/MoonLinux/boot4/wallpaper.png &
 elif [ -f /usr/share/backgrounds/moon-wallpaper.png ]; then
   feh --bg-fill /usr/share/backgrounds/moon-wallpaper.png &
 else
   xsetroot -solid "#0b0f19" &
 fi
+
 tint2 &
-/root/MoonLinux/ui/boot4_player.sh
+
+# Start splash loader in background; animated video/GIF loops until /run/moonlinux-boot-ready is created
+/root/MoonLinux/ui/boot4_player.sh &
+
+# Launch console & mark boot/UI ready so any looping video/GIF splash exits smoothly
 lxterminal --title="Moon Linux Console" --geometry=96x30 -e "moon-app" &
+sleep 3
+touch /run/moonlinux-boot-ready
 EOF
+
+# ==========================================================
+# Chroot Hooks: Accounts, Online Assets & MoonLinux_KDE_Taskbar
+# ==========================================================
+mkdir -p config/hooks/live
+
+cat << 'EOF' > config/hooks/live/01-moon-accounts.hook.chroot
+#!/bin/bash
+set -e
+
+echo "root:moon" | chpasswd
+
+if id "moon" &>/dev/null; then
+  echo "moon:live" | chpasswd
+  usermod -aG sudo,netdev,adm,video,audio moon || true
+fi
+
+mkdir -p /root/.config/openbox /root/.config/tint2 /root/.config/picom /root/.config/fastfetch /root/.config/gtk-3.0 /root/Desktop
+cp -r /etc/skel/.config/* /root/.config/ 2>/dev/null || true
+cp -r /etc/skel/Desktop/* /root/Desktop/ 2>/dev/null || true
+
+sysctl --system || true
+
+systemctl enable NetworkManager || true
+systemctl enable systemd-timesyncd || true
+systemctl enable lightdm || true
+EOF
+chmod +x config/hooks/live/01-moon-accounts.hook.chroot
+
+cat << EOF > config/hooks/live/02-moon-online-assets.hook.chroot
+#!/bin/bash
+set -e
+
+mkdir -p /root/MoonLinux/boot4 /usr/share/backgrounds
+WALL_OUT="/root/MoonLinux/boot4/wallpaper.png"
+SPLASH_OUT="/root/MoonLinux/boot4/default.png"
+SYS_WALL="/usr/share/backgrounds/moon-wallpaper.png"
+
+echo "[*] Fetching Moon Linux wallpaper from ${WALLPAPER_URL}..."
+if curl -fsSL --max-time 25 "${WALLPAPER_URL}" -o "\${WALL_OUT}" && [ -s "\${WALL_OUT}" ]; then
+  cp "\${WALL_OUT}" "\${SYS_WALL}"
+  echo "[+] Wallpaper saved to \${WALL_OUT}"
+else
+  echo "[!] Remote wallpaper unavailable; generating fallback image."
+  python3 - << 'PYEOF'
+import struct, zlib
+w, h = 1280, 720
+raw = bytearray()
+for y in range(h):
+    raw.append(0)
+    r = 11
+    g = min(255, 18 + (y * 35 // h))
+    b = min(255, 32 + (y * 75 // h))
+    for _ in range(w):
+        raw.extend((r, g, b))
+def chunk(tag, data):
+    return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
+png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b"")
+with open("/usr/share/backgrounds/moon-wallpaper.png", "wb") as f:
+    f.write(png)
+PYEOF
+  cp "\${SYS_WALL}" "\${WALL_OUT}"
+fi
+
+echo "[*] Fetching Moon Linux splash asset from ${SPLASH_URL}..."
+if curl -fsSL --max-time 25 "${SPLASH_URL}" -o "\${SPLASH_OUT}" && [ -s "\${SPLASH_OUT}" ]; then
+  echo "[+] Splash asset saved to \${SPLASH_OUT}"
+else
+  echo "[!] Remote splash unavailable; copying fallback image."
+  cp "\${WALL_OUT}" "\${SPLASH_OUT}"
+fi
+EOF
+chmod +x config/hooks/live/02-moon-online-assets.hook.chroot
+
+cat << EOF > config/hooks/live/03-moon-kde-ui.hook.chroot
+#!/bin/bash
+set -e
+
+UI_DIR="/root/MoonLinux/ui/kde_taskbar"
+mkdir -p "\$UI_DIR"
+
+echo "[*] Fetching MoonLinux.colors from ${COLORS_URL}..."
+if curl -fsSL --max-time 25 "${COLORS_URL}" -o "\$UI_DIR/MoonLinux.colors" && [ -s "\$UI_DIR/MoonLinux.colors" ]; then
+  echo "[+] Saved \$UI_DIR/MoonLinux.colors"
+else
+  cat << 'COLORS_EOF' > "\$UI_DIR/MoonLinux.colors"
+[ColorEffects:Disabled]
+Color=#0f172a
+ColorAmount=0
+ColorEffect=0
+ContrastAmount=0.65
+ContrastEffect=1
+IntensityAmount=0.1
+IntensityEffect=2
+
+[ColorEffects:Inactive]
+ChangeSelectionColor=true
+Color=#162033
+ColorAmount=0.05
+ColorEffect=2
+ContrastAmount=0.1
+ContrastEffect=2
+IntensityAmount=0
+IntensityEffect=0
+
+[Colors:Button]
+BackgroundAlternate=#1e293b
+BackgroundNormal=#141e30
+DecorationFocus=#38bdf8
+DecorationHover=#2563eb
+ForegroundActive=#38bdf8
+ForegroundInactive=#94a3b8
+ForegroundLink=#38bdf8
+ForegroundNegative=#ef4444
+ForegroundNeutral=#eab308
+ForegroundNormal=#e2e8f0
+ForegroundPositive=#22c55e
+ForegroundVisited=#a855f7
+
+[Colors:View]
+BackgroundAlternate=#111827
+BackgroundNormal=#0b0f19
+DecorationFocus=#38bdf8
+DecorationHover=#2563eb
+ForegroundActive=#38bdf8
+ForegroundInactive=#94a3b8
+ForegroundLink=#38bdf8
+ForegroundNegative=#ef4444
+ForegroundNeutral=#eab308
+ForegroundNormal=#f1f5f9
+ForegroundPositive=#22c55e
+ForegroundVisited=#a855f7
+
+[Colors:Window]
+BackgroundAlternate=#162033
+BackgroundNormal=#0f172a
+DecorationFocus=#38bdf8
+DecorationHover=#2563eb
+ForegroundActive=#38bdf8
+ForegroundInactive=#94a3b8
+ForegroundLink=#38bdf8
+ForegroundNegative=#ef4444
+ForegroundNeutral=#eab308
+ForegroundNormal=#f8fafc
+ForegroundPositive=#22c55e
+ForegroundVisited=#a855f7
+
+[General]
+ColorScheme=MoonLinux
+Name=MoonLinux
+shadeSortColumn=true
+
+[WM]
+activeBackground=#162033
+activeBlend=#38bdf8
+activeForeground=#38bdf8
+inactiveBackground=#0f172a
+inactiveBlend=#1e293b
+inactiveForeground=#64748b
+COLORS_EOF
+fi
+
+echo "[*] Fetching MoonLinux_KDE_Taskbar install.sh from ${GUI_INSTALLER_URL}..."
+if curl -fsSL --max-time 25 "${GUI_INSTALLER_URL}" -o "\$UI_DIR/install.sh" && [ -s "\$UI_DIR/install.sh" ]; then
+  chmod +x "\$UI_DIR/install.sh"
+  echo "[*] Running MoonLinux_KDE_Taskbar/install.sh..."
+  (cd "\$UI_DIR" && bash ./install.sh) || echo "[!] install.sh exited non-zero; continuing build."
+else
+  echo "[!] Remote install.sh unavailable; wrote fallback placeholder at \$UI_DIR/install.sh"
+  cat << 'INST_EOF' > "\$UI_DIR/install.sh"
+#!/usr/bin/env bash
+set -e
+echo "[*] MoonLinux KDE Taskbar UI helper initialized with MoonLinux.colors"
+INST_EOF
+  chmod +x "\$UI_DIR/install.sh"
+fi
+EOF
+chmod +x config/hooks/live/03-moon-kde-ui.hook.chroot
 
 echo "[*] Compiling $DISTRO_NAME $DISTRO_VERSION ($DISTRO_CODENAME) ISO..."
 lb build
