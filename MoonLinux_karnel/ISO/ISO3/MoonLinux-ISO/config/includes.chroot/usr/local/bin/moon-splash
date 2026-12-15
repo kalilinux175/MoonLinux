@@ -1,0 +1,33 @@
+#!/bin/bash
+# Moon Linux splash handler.
+# Looks for boot media in /root/MoonLinux/boot4 (first file named default.* wins):
+#   png / jpg / jpeg -> shown as a still image, no animation
+#   gif / mp4 / webm -> looped until the system finishes booting
+BOOT_DIR=/root/MoonLinux/boot4
+PIDFILE=/run/moon-splash.pid
+
+find_media() {
+  for ext in mp4 webm gif png jpg jpeg; do
+    [ -f "$BOOT_DIR/default.$ext" ] && { echo "$BOOT_DIR/default.$ext"; return; }
+  done
+}
+
+case "$1" in
+  start)
+    f="$(find_media)"
+    [ -z "$f" ] && exit 0
+    case "${f##*.}" in
+      png|jpg|jpeg)
+        # Still image: no animation
+        exec mpv --vo=drm --really-quiet --no-audio --image-display-duration=inf "$f"
+        ;;
+      gif|mp4|webm)
+        # Animated: loops for as long as boot takes
+        exec mpv --vo=drm --really-quiet --no-audio --loop-file=inf --no-osc "$f"
+        ;;
+    esac
+    ;;
+  stop)
+    pkill -x mpv 2>/dev/null || true
+    ;;
+esac

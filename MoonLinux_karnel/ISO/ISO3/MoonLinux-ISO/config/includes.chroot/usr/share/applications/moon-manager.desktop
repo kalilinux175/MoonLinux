@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Moon Manager
+Comment=Moon Linux control center
+Exec=/usr/local/bin/moon-manager
+Icon=preferences-system
+Terminal=false
+Categories=System;Settings;

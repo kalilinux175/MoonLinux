@@ -1,0 +1,22 @@
+#!/bin/bash
+# Moon Linux WiFi manager (terminal). GUI users also have the KDE network applet.
+while true; do
+  echo
+  echo "=== Moon WiFi Manager ==="
+  echo "1) Scan and list networks"
+  echo "2) Connect"
+  echo "3) Disconnect"
+  echo "4) Saved networks"
+  echo "5) Status"
+  echo "q) Quit"
+  read -rp "> " c
+  case "$c" in
+    1) nmcli device wifi rescan 2>/dev/null; nmcli -f SSID,SIGNAL,SECURITY device wifi list ;;
+    2) read -rp "SSID: " s; read -rsp "Password (blank if open): " p; echo
+       if [ -z "$p" ]; then nmcli device wifi connect "$s"; else nmcli device wifi connect "$s" password "$p"; fi ;;
+    3) nmcli device disconnect "$(nmcli -t -f DEVICE,TYPE device | awk -F: '$2=="wifi"{print $1; exit}')" ;;
+    4) nmcli connection show ;;
+    5) nmcli general status; nmcli device status ;;
+    q) exit 0 ;;
+  esac
+done
