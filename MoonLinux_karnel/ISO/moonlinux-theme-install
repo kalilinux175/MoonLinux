@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+SOURCE="/usr/share/color-schemes/MoonLinux.colors"
+DEST="${HOME}/.local/share/color-schemes"
+mkdir -p "$DEST"
+install -m 0644 "$SOURCE" "$DEST/MoonLinux.colors"
+
+if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+  plasma-apply-colorscheme "Moon Linux" || true
+fi
+
+echo "Moon Linux color scheme installed."
+echo "If it was not applied automatically, select it in:"
+echo "System Settings > Colors & Themes > Colors > Moon Linux"
+echo
+echo "To customize the panel: right-click the Plasma panel > Enter Edit Mode."
+echo "Suggested layout: Application Launcher | Icons-only Task Manager | System Tray | Digital Clock"

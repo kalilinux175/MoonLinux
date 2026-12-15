@@ -1,0 +1,31 @@
+# Desktop
+kde-standard
+plasma-workspace
+sddm
+sddm-theme-breeze
+kwin-x11
+xserver-xorg
+xserver-xorg-video-all
+konsole
+dolphin
+ark
+kate
+plasma-nm
+plasma-pa
+systemsettings
+kde-spectacle
+kde-config-sddm
+
+# Live system and useful applications
+live-boot
+live-config
+live-config-systemd
+network-manager
+sudo
+bash-completion
+curl
+wget
+ca-certificates
+firefox-esr
+fonts-noto
+fonts-noto-color-emoji
