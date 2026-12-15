@@ -1,0 +1,128 @@
+#!/bin/bash
+# moonfetch - system info tool for Moon Linux (64-bit)
+# Made by TokemekiAi. CEO: Elijah Atienza
+# Usage: moonfetch [--no-color] [--version] [--help]
+
+MF_VERSION="1.0"
+COMPANY="TokemekiAi"
+CEO="Elijah Atienza"
+
+case "$1" in
+  --version|-v) echo "moonfetch $MF_VERSION"; exit 0 ;;
+  --help|-h) echo "usage: moonfetch [--no-color] [--version] [--help]"; exit 0 ;;
+  --no-color) NOCOLOR=1 ;;
+esac
+
+if [ -t 1 ] && [ -z "$NOCOLOR" ]; then
+  P=$'\e[1;35m'; C=$'\e[1;36m'; W=$'\e[1;37m'; D=$'\e[0;90m'; R=$'\e[0m'
+else
+  P=""; C=""; W=""; D=""; R=""
+fi
+
+# OS name/version from os-release when present, else defaults
+OS_NAME="Moon Linux"; OS_VER="1.0 (Lunar)"
+if [ -r /etc/os-release ]; then
+  . /etc/os-release
+  [ -n "$NAME" ] && OS_NAME="$NAME"
+  [ -n "$VERSION" ] && OS_VER="$VERSION"
+fi
+
+ARCH_RAW="$(uname -m)"
+case "$ARCH_RAW" in
+  x86_64|amd64) ARCH="x86_64 (64-bit)" ;;
+  aarch64|arm64) ARCH="aarch64 (64-bit)" ;;
+  *) ARCH="$ARCH_RAW" ;;
+esac
+
+KERNEL="$(uname -r)"
+HOST="$(hostname 2>/dev/null)"
+USER_NAME="${USER:-$(id -un)}"
+
+# uptime
+if [ -r /proc/uptime ]; then
+  s=$(cut -d. -f1 /proc/uptime)
+  d=$((s/86400)); h=$((s%86400/3600)); m=$((s%3600/60))
+  UP=""
+  [ $d -gt 0 ] && UP="${d}d "
+  [ $h -gt 0 ] && UP="${UP}${h}h "
+  UP="${UP}${m}m"
+else
+  UP="unknown"
+fi
+
+# packages
+if command -v dpkg-query >/dev/null 2>&1; then
+  PKGS="$(dpkg-query -f '.\n' -W 2>/dev/null | wc -l) (dpkg)"
+else
+  PKGS="unknown"
+fi
+
+SHELL_NAME="$(basename "${SHELL:-sh}")"
+DE="${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-tty}}"
+TERM_NAME="${TERM:-unknown}"
+
+CPU="$(awk -F: '/model name/ {gsub(/^ +/,"",$2); print $2; exit}' /proc/cpuinfo 2>/dev/null)"
+[ -z "$CPU" ] && CPU="unknown"
+CORES="$(nproc 2>/dev/null)"
+
+if [ -r /proc/meminfo ]; then
+  mt=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+  ma=$(awk '/MemAvailable/ {print $2}' /proc/meminfo)
+  MEM="$(( (mt-ma)/1024 ))MiB / $((mt/1024))MiB"
+else
+  MEM="unknown"
+fi
+
+DISK="$(df -h / 2>/dev/null | awk 'NR==2 {print $3" / "$2" ("$5")"}')"
+[ -z "$DISK" ] && DISK="unknown"
+
+GPU=""
+if command -v lspci >/dev/null 2>&1; then
+  GPU="$(lspci 2>/dev/null | grep -iE 'vga|3d' | head -n1 | sed 's/.*: //')"
+fi
+[ -z "$GPU" ] && GPU="unknown"
+
+LOGO=(
+"${C}        _.._        ${R}"
+"${C}      .'  _  '.     ${R}"
+"${C}     /  .'  '.  \\   ${R}"
+"${C}    |  /      |  |  ${R}"
+"${C}    |  \\     .'  |  ${R}"
+"${C}     \\  '._.'   /   ${R}"
+"${C}      '._    _.'    ${R}"
+"${C}         '--'       ${R}"
+)
+
+INFO=(
+"${P}${USER_NAME}${R}@${P}${HOST}${R}"
+"${D}----------------------${R}"
+"${P}OS${R}       ${OS_NAME} ${OS_VER}"
+"${P}Arch${R}     ${ARCH}"
+"${P}Kernel${R}   ${KERNEL}"
+"${P}Uptime${R}   ${UP}"
+"${P}Packages${R} ${PKGS}"
+"${P}Shell${R}    ${SHELL_NAME}"
+"${P}DE${R}       ${DE}"
+"${P}CPU${R}      ${CPU} (${CORES})"
+"${P}GPU${R}      ${GPU}"
+"${P}Memory${R}   ${MEM}"
+"${P}Disk${R}     ${DISK}"
+"${P}Company${R}  ${COMPANY}"
+"${P}CEO${R}      ${CEO}"
+)
+
+echo
+n=${#INFO[@]}
+l=${#LOGO[@]}
+pad="                    "
+for ((i=0; i<n; i++)); do
+  if [ $i -lt $l ]; then left="${LOGO[$i]}"; else left="${pad}"; fi
+  printf '%s  %s\n' "$left" "${INFO[$i]}"
+done
+
+# color blocks
+printf '\n%*s' 22 ''
+for c in 0 1 2 3 4 5 6 7; do
+  if [ -n "$P" ]; then printf '\e[4%sm   ' "$c"; fi
+done
+printf '%s\n\n' "$R"
