@@ -1,0 +1,22 @@
+# Base: lightweight Debian, no pentest tools preinstalled
+task-kde-desktop
+sddm
+plasma-nm
+network-manager
+wpasupplicant
+firefox-esr
+konsole
+neofetch
+fastfetch
+mpv
+plymouth
+plymouth-themes
+python3
+python3-tk
+sudo
+curl
+wget
+git
+ca-certificates
+imagemagick
+ffmpeg

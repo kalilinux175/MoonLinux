@@ -1,0 +1,14 @@
+[Unit]
+Description=Moon Linux boot splash (image / gif / mp4)
+DefaultDependencies=no
+After=systemd-udevd.service
+Before=sddm.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/moon-splash start
+ExecStop=/usr/local/bin/moon-splash stop
+Restart=no
+
+[Install]
+WantedBy=sysinit.target

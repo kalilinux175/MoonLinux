@@ -1,0 +1,13 @@
+#!/bin/bash
+# Moon Linux data store: simple key/value file store under /root/MoonLinux/data
+# Usage: moon-store set KEY VALUE | get KEY | list | del KEY
+DIR=/root/MoonLinux/data
+[ -w /root ] || DIR="$HOME/MoonLinux/data"
+mkdir -p "$DIR"
+case "$1" in
+  set)  printf '%s\n' "$3" > "$DIR/$2" ;;
+  get)  cat "$DIR/$2" ;;
+  list) ls -1 "$DIR" ;;
+  del)  rm -f "$DIR/$2" ;;
+  *)    echo "usage: moon-store set KEY VALUE | get KEY | list | del KEY" ;;
+esac

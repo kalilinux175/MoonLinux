@@ -1,0 +1,45 @@
+#!/bin/bash
+# Runs inside the image during build. Downloads your GitHub assets and applies them.
+set -e
+
+RAW="https://raw.githubusercontent.com/kalilinux175/MoonLinux/main/MoonLinux_karnel"
+BOOT=/root/MoonLinux/boot4
+mkdir -p "$BOOT" /usr/share/moonlinux /usr/share/wallpapers/MoonLinux/contents/images
+
+# Wallpaper and splash (pre-downloaded into the ISO so they work offline)
+curl -fsSL "$RAW/images/wallpaper/default.png" -o /usr/share/moonlinux/wallpaper.png || echo "wallpaper download failed"
+curl -fsSL "$RAW/images/splash/default.png"    -o "$BOOT/default.png"                 || echo "splash download failed"
+
+[ -f /usr/share/moonlinux/wallpaper.png ] && \
+  cp /usr/share/moonlinux/wallpaper.png /usr/share/wallpapers/MoonLinux/contents/images/1920x1080.png
+
+# KDE taskbar installer + colors from your repo
+GUI=/usr/share/moonlinux/gui
+mkdir -p "$GUI/colors"
+curl -fsSL "$RAW/GUI/MoonLinux_KDE_Taskbar/install.sh" -o "$GUI/install.sh" || echo "install.sh download failed"
+curl -fsSL "$RAW/GUI/MoonLinux_KDE_Taskbar/colors/MoonLinux.colors" -o "$GUI/colors/MoonLinux.colors" || echo "colors download failed"
+mkdir -p /usr/share/color-schemes
+[ -f "$GUI/colors/MoonLinux.colors" ] && cp "$GUI/colors/MoonLinux.colors" /usr/share/color-schemes/MoonLinux.colors
+
+# Review install.sh before it runs: it executes as root inside the image.
+if [ -f "$GUI/install.sh" ]; then
+  chmod +x "$GUI/install.sh"
+  (cd "$GUI" && bash ./install.sh) || echo "install.sh exited with an error (continuing)"
+fi
+
+# Default boot-splash media if none supplied by the repo
+if [ ! -f "$BOOT/default.png" ] && [ -f /usr/share/moonlinux/wallpaper.png ]; then
+  cp /usr/share/moonlinux/wallpaper.png "$BOOT/default.png"
+fi
+
+# Users: live user "moon" with sudo
+id moon >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo,netdev moon
+echo "moon:moon" | chpasswd
+echo "root:moon"  | chpasswd
+cp -a /root/MoonLinux /home/moon/MoonLinux
+chown -R moon:moon /home/moon/MoonLinux
+
+# Services
+systemctl enable NetworkManager sddm moon-splash.service || true
+systemctl set-default graphical.target || true
+update-initramfs -u || true

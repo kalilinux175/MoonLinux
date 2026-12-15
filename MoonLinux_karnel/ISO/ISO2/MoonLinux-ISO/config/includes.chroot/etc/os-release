@@ -1,0 +1,8 @@
+PRETTY_NAME="Moon Linux 1.0 (Lunar)"
+NAME="Moon Linux"
+VERSION_ID="1.0"
+VERSION="1.0 (Lunar)"
+VERSION_CODENAME=lunar
+ID=moonlinux
+ID_LIKE=debian
+HOME_URL="https://github.com/kalilinux175/MoonLinux"
